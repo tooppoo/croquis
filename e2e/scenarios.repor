@@ -1,0 +1,232 @@
+document file {
+  title "Usage scenarios"
+  group "croquis"
+  order 1
+  description "Ways agents record, search, and hand over review knowledge. croquis does not enforce any of these workflows."
+}
+
+before_each {
+  write <"env.sh"> ```
+    export CROQUIS_DIR="$PWD/reviews"
+    R=$(cat review-id 2>/dev/null || true)
+    ```
+  $ mkdir reviews && . ./env.sh && croquis start --title "空入力のエラー処理" --issue https://github.com/example/project/issues/53 --format json | jq -r .result.id > review-id
+  assert {
+    exit 0
+  }
+}
+
+document case {
+  title "S01: start a review and record its background"
+  description "The log is named after the review ID, and its header and context can be retrieved."
+}
+case "S01" {
+  $ . ./env.sh; CROQUIS_ACTOR=implementer croquis record "$R" context "空入力は明示的なエラーとする" --format json | jq -c .result
+  assert {
+    exit 0
+    stdout text equals "{\"id\":1,\"type\":\"context\"}\n"
+  }
+  $ . ./env.sh; ls reviews | grep -cx "$R.jsonl"
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; croquis list --format json | jq -c --arg r "$R" '.result[] | [.id == $r, .title, .issue]'
+  assert {
+    stdout text equals "[true,\"空入力のエラー処理\",\"https://github.com/example/project/issues/53\"]\n"
+  }
+  $ . ./env.sh; croquis query "$R" --type context --format json | jq -c '.result[] | [.id, .actor, .text]'
+  assert {
+    stdout text equals "[1,\"implementer\",\"空入力は明示的なエラーとする\"]\n"
+  }
+}
+
+document case {
+  title "S02: find a review among several"
+  description "An issue number matches every repository, a URL matches one, and a title matches partially. Logs of other tasks stay separate."
+}
+case "S02" {
+  $ . ./env.sh; croquis start --title "other repository" --issue https://github.com/example/other/issues/53 --pr https://github.com/example/other/pull/7 && croquis start --title "unrelated" --issue https://github.com/example/project/issues/530
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; croquis list --issue 53 --format json | jq -c '[.result[].title]'
+  assert {
+    stdout text equals "[\"空入力のエラー処理\",\"other repository\"]\n"
+  }
+  $ . ./env.sh; croquis list --issue https://github.com/example/project/issues/53 --format json | jq -c '[.result[].title]'
+  assert {
+    stdout text equals "[\"空入力のエラー処理\"]\n"
+  }
+  $ . ./env.sh; croquis list --pr 7 --format json | jq -c '[.result[].title]'
+  assert {
+    stdout text equals "[\"other repository\"]\n"
+  }
+  $ . ./env.sh; croquis list --title "エラー" --format json | jq -c '[.result[].title]'
+  assert {
+    stdout text equals "[\"空入力のエラー処理\"]\n"
+  }
+  $ . ./env.sh; CROQUIS_ACTOR=a croquis record "$R" context "only here" && for id in $(croquis list --format json | jq -r '.result[].id'); do croquis query "$id" --format json | jq '.result | length'; done | sort | uniq -c | tr -s ' '
+  assert {
+    stdout text contains " 2 0\n 1 1\n"
+  }
+}
+
+document case {
+  title "S03: record an investigation that led to no finding"
+  description "What was examined and what was left unchecked is searchable by skill, tool, source, and actor."
+}
+case "S03" {
+  $ . ./env.sh; croquis record "$R" activity "境界値の調査を実施。空入力以外は未確認" --actor reviewer-a --source src/parser.rs --skill boundary-value-analysis --tool cargo-test && croquis record "$R" activity "別の調査" --actor reviewer-b
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; for f in "--source parser" "--skill boundary-value-analysis" "--tool cargo-test" "--actor reviewer-a" "--text 未確認" "--skill boundary"; do croquis query "$R" $f --format json | jq -c '[.result[].id]'; done
+  assert {
+    stdout text equals "[1]\n[1]\n[1]\n[1]\n[1]\n[]\n"
+  }
+}
+
+document case {
+  title "S04: support a finding with evidence"
+}
+case "S04" {
+  $ . ./env.sh; export CROQUIS_ACTOR=reviewer-a; croquis record "$R" evidence "空入力でpanicを観測" --source results/empty.json --tool reportage && croquis record "$R" finding "空入力のエラー処理が欠落" --evidence 1 --source src/parser.rs
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; croquis inspect "$R" 2 --format json | jq -c '.result | [.type, .evidence_ids]'
+  assert {
+    stdout text equals "[\"finding\",[1]]\n"
+  }
+  $ . ./env.sh; croquis query "$R" --related 1 --format json | jq -c '[.result[].id]'
+  assert {
+    stdout text equals "[1,2]\n"
+  }
+}
+
+document case {
+  title "S05: answer a finding more than once"
+  description "The finding is unchanged and every response is retrievable."
+}
+case "S05" {
+  $ . ./env.sh; croquis record "$R" finding "空入力のエラー処理が欠落" --actor reviewer-a && croquis record "$R" response "仕様の確認まで保留" --finding 1 --actor implementer && croquis record "$R" response "空入力を拒否する処理を追加" --finding 1 --actor implementer
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; croquis query "$R" --related 1 --format json | jq -c '.result[] | [.id, .type, .finding_id, .text]'
+  assert {
+    stdout text equals ```
+      [1,"finding",null,"空入力のエラー処理が欠落"]
+      [2,"response",1,"仕様の確認まで保留"]
+      [3,"response",1,"空入力を拒否する処理を追加"]
+      ```
+  }
+}
+
+document case {
+  title "S06: re-verify a response as another reviewer"
+  description "The finding leads to the response, the assessment, and the evidence behind each of them."
+}
+case "S06" {
+  $ . ./env.sh; export CROQUIS_ACTOR=reviewer-b; croquis record "$R" finding "欠落" --basis "panicを観測" --actor reviewer-a && croquis record "$R" response "修正" --finding 2 --actor implementer && croquis record "$R" evidence "再検査で期待したエラーを確認" && croquis record "$R" assessment "修正を確認" --target 3 --evidence 4 && croquis record "$R" context "無関係"
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; croquis query "$R" --related 2 --format json | jq -c '[.result[] | [.id, .type]]'
+  assert {
+    stdout text equals "[[1,\"evidence\"],[2,\"finding\"],[3,\"response\"],[4,\"evidence\"],[5,\"assessment\"]]\n"
+  }
+}
+
+document case {
+  title "S07: search from any starting point"
+  description "Filters combine with AND, related narrows first, and since returns only later records. Sharing a source does not relate records."
+}
+case "S07" {
+  $ . ./env.sh; cp examples/550e8400-e29b-41d4-a716-446655440000.jsonl reviews/; E=550e8400-e29b-41d4-a716-446655440000; for f in "--source src/parser.rs" "--related 3" "--related 4 --actor implementer" "--related 4 --type evidence --tool reportage" "--related 2" "--since 5"; do croquis query $E $f --format json | jq -c '[.result[].id]'; done
+  assert {
+    stdout text equals "[2,4,5]\n[3,4,5,6,7]\n[5]\n[3,6]\n[2]\n[6,7]\n"
+  }
+}
+
+document case {
+  title "S08: take over from a stopped agent"
+  description "A second agent knows only the issue. It finds the review, reads the recorded knowledge, and continues the same log."
+}
+case "S08" {
+  $ . ./env.sh; export CROQUIS_ACTOR=agent-a; croquis record "$R" context "空入力は明示的なエラーとする" && croquis record "$R" activity "空入力以外は未確認" && croquis record "$R" finding "空入力のエラー処理が欠落"
+  assert {
+    exit 0
+  }
+  $ rm review-id; . ./env.sh; id=$(croquis list --issue 53 --format json | jq -r '.result[0].id'); croquis query "$id" --format json | jq -r '.result[] | .type + ": " + .text'; croquis record "$id" activity "空白文字を確認" --actor agent-b --format json | jq -c .result
+  assert {
+    stdout text equals ```
+      context: 空入力は明示的なエラーとする
+      activity: 空入力以外は未確認
+      finding: 空入力のエラー処理が欠落
+      {"id":4,"type":"activity"}
+      ```
+  }
+}
+
+document case {
+  title "S09: record evidence and a finding in one or two steps"
+  description "Both ways produce the same linked knowledge."
+}
+case "S09" {
+  $ . ./env.sh; export CROQUIS_ACTOR=a; croquis record "$R" evidence "panic" --source s --tool t && croquis record "$R" finding "欠落" --evidence 1 --source s --tool t
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; croquis record "$R" finding "欠落" --basis "panic" --source s --tool t --actor a --format json | jq -c .result
+  assert {
+    stdout text equals "{\"id\":4,\"type\":\"finding\",\"created_evidence_ids\":[3]}\n"
+  }
+  $ . ./env.sh; croquis query "$R" --format json | jq -e '[.result[] | del(.timestamp)] | (.[2:] | map(.id -= 2 | if .evidence_ids then .evidence_ids |= map(. - 2) else . end)) == .[:2]'
+  assert {
+    exit 0
+  }
+}
+
+document case {
+  title "S10: learn the interface from machine-readable help"
+  description "Help needs no configuration. Following only what help declares is enough to record a response."
+}
+case "S10" {
+  $ croquis --help --format json | jq -c '[.commands[].name]'
+  assert {
+    stdout text equals "[\"start\",\"list\",\"record\",\"query\",\"inspect\"]\n"
+  }
+  $ croquis record --help --format json | jq -c '[.arguments[].name], .arguments[1].choices, [.options[] | select(.required or (.required_for // [] | index("response"))) | .name], .returns'
+  assert {
+    stdout text equals ```
+      ["review-id","type","text"]
+      ["context","activity","evidence","finding","response","assessment"]
+      ["--actor","--finding"]
+      "{id: integer, type: string, created_evidence_ids?: integer[]}"
+      ```
+  }
+}
+
+document case {
+  title "S11: archive or discard a finished log"
+  description "A copied log is processable without croquis, and removing the original does not affect other reviews."
+}
+case "S11" {
+  $ . ./env.sh; cp examples/550e8400-e29b-41d4-a716-446655440000.jsonl reviews/ && mkdir archive && mv reviews/550e8400-e29b-41d4-a716-446655440000.jsonl archive/ && croquis list --format json | jq -c '[.result[].title]'
+  assert {
+    stdout text equals "[\"空入力のエラー処理\"]\n"
+  }
+  $ jq -rs '.[0].title, (.[1:] | group_by(.type)[] | "\(.[0].type) \(length)")' archive/*.jsonl
+  assert {
+    stdout text equals ```
+      空入力のエラー処理
+      activity 1
+      assessment 1
+      context 1
+      evidence 2
+      finding 1
+      response 1
+      ```
+  }
+}

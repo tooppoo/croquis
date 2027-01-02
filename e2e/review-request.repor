@@ -1,0 +1,93 @@
+document file {
+  title "Keeping a review-request report traceable"
+  group "croquis"
+  order 2
+  description ```
+    The review report stays the original. croquis refers to it from sources and keeps only the knowledge that agents search for.
+    A finding of a report is referenced as <report>#<finding ID>, so equal IDs in different reports stay distinct.
+    The decision word at the start of a response is a convention of this example. croquis does not interpret it.
+    ```
+}
+
+before_each {
+  write <"env.sh"> ```
+    export CROQUIS_DIR="$PWD/reviews"
+    R=$(cat review-id 2>/dev/null || true)
+    ```
+  $ mkdir reviews && . ./env.sh && croquis start --title "review-request" --format json | jq -r .result.id > review-id
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; export CROQUIS_ACTOR=reviewer; \
+    croquis record "$R" activity "Review executed as configured: reviewer codex, model m, effort high" --source commit:abc123 --source review-request.kdl --source reports/r1.json --skill minimality-review && \
+    croquis record "$R" activity "boundary_values completed: empty and maximum input" --source reports/r1.json --skill minimality-review && \
+    croquis record "$R" activity "mutation not_run: no test runner available" --source reports/r1.json --skill minimality-review && \
+    croquis record "$R" finding "Missing guard" --basis "Empty input panics" --source reports/r1.json#F1 --source src/parser.rs && \
+    croquis record "$R" finding "Duplicate rule" --source reports/r1.json#F2 && \
+    croquis record "$R" finding "Different finding with the same report-local ID" --source reports/r2.json#F1 && \
+    croquis record "$R" finding "Public contract is ambiguous" --source reports/r2.json#F2
+  assert {
+    exit 0
+  }
+}
+
+document case {
+  title "Recover the execution and its target"
+}
+case "execution" {
+  $ . ./env.sh; croquis query "$R" --source commit:abc123 --format json | jq -c '.result[] | [.text, .sources, .skills]'
+  assert {
+    stdout text equals "[\"Review executed as configured: reviewer codex, model m, effort high\",[\"commit:abc123\",\"review-request.kdl\",\"reports/r1.json\"],[\"minimality-review\"]]\n"
+  }
+}
+
+document case {
+  title "Map report finding IDs to record IDs"
+}
+case "finding IDs" {
+  $ . ./env.sh; for f in r1.json#F1 r1.json#F2 r2.json#F1; do croquis query "$R" --type finding --source "reports/$f" --format json | jq -c '[.result[] | [.id, .text]]'; done
+  assert {
+    stdout text equals ```
+      [[5,"Missing guard"]]
+      [[6,"Duplicate rule"]]
+      [[7,"Different finding with the same report-local ID"]]
+      ```
+  }
+}
+
+document case {
+  title "Distinguish examined and unexamined viewpoints with reasons"
+}
+case "coverage" {
+  $ . ./env.sh; croquis query "$R" --type activity --text not_run --format json | jq -r '.result[].text'
+  assert {
+    stdout text equals "mutation not_run: no test runner available\n"
+  }
+}
+
+document case {
+  title "Distinguish decision, action, and verification, and spot unanswered findings"
+}
+case "decisions" {
+  $ . ./env.sh; export CROQUIS_ACTOR=implementer; \
+    croquis record "$R" response "accepted: added the guard" --finding 5 --source src/parser.rs && \
+    croquis record "$R" evidence "Regression test passes" --tool cargo-test && \
+    croquis record "$R" assessment "Verified the guard" --target 9 --evidence 10 && \
+    croquis record "$R" response "rejected: the rules have different owners" --finding 6 && \
+    croquis record "$R" response "human_required: choose the contract" --finding 8
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; for d in accepted: rejected: human_required:; do croquis query "$R" --type response --text "$d" --format json | jq -c '[.result[] | [.id, .finding_id]]'; done
+  assert {
+    stdout text equals "[[9,5]]\n[[12,6]]\n[[13,8]]\n"
+  }
+  $ . ./env.sh; croquis query "$R" --related 9 --type assessment --format json | jq -c '.result[] | [.target_id, .evidence_ids]'
+  assert {
+    stdout text equals "[9,[10]]\n"
+  }
+  $ . ./env.sh; croquis query "$R" --format json | jq -c '[.result[] | select(.type == "finding").id] - [.result[].finding_id]'
+  assert {
+    stdout text equals "[7]\n"
+  }
+}

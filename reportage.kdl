@@ -1,0 +1,19 @@
+reportage {
+  config {
+    version 1
+  }
+
+  commands {
+    command "croquis" {
+      exec "bin/croquis"
+    }
+  }
+
+  workspace {
+    copy "examples"
+  }
+
+  tests {
+    path "e2e/*.repor"
+  }
+}

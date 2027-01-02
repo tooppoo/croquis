@@ -1,0 +1,100 @@
+document file {
+  title "Command contract"
+  group "croquis"
+  order 3
+  description "Output streams, exit codes, and file mutations."
+}
+
+before_each {
+  write <"env.sh"> ```
+    export CROQUIS_DIR="$PWD/reviews" CROQUIS_ACTOR=default-actor
+    R=$(cat review-id 2>/dev/null || true)
+    ```
+  $ mkdir reviews && . ./env.sh && croquis start --title "contract" --format json | jq -r .result.id > review-id
+  assert {
+    exit 0
+  }
+}
+
+case "success writes one JSON envelope to stdout" {
+  $ . ./env.sh; croquis record "$R" context "<text> & more" --format json > out 2> err; echo "exit $?"; wc -c < err | tr -d ' '; jq -c --arg p "$PWD/reviews/$R.jsonl" '[.schemaVersion, .status, .command, .exitCode, .dryRun, .result, (.fileChanges == [{action: "modify", path: $p, state: "completed"}]), .warnings, .logs]' out
+  assert {
+    stdout text equals ```
+      exit 0
+      0
+      ["1","success","record",0,false,{"id":1,"type":"context"},true,[],[]]
+      ```
+  }
+}
+
+case "failure writes one JSON envelope to stderr and identifies its category" {
+  write <"failures.sh"> ```
+    . ./env.sh
+    try() {
+      "$@" --format json > out 2> err
+      code=$?
+      jq -c --argjson code "$code" '[.command, .exitCode == $code, .exitCode, .error.category, .error.code, .error.recoverable]' err
+      cat out
+    }
+    try croquis bogus
+    try croquis record "$R" response "no finding"
+    try croquis record "$R" context "no reference" --finding 1
+    try croquis query 550e8400-e29b-41d4-a716-446655440000
+    try croquis inspect "$R" 1
+    try env CROQUIS_DIR=missing croquis list
+    try env -u CROQUIS_DIR croquis list
+    croquis query "$R" --format json | jq -c .result
+    ```
+  $ sh failures.sh
+  assert {
+    stdout text equals ```
+      ["croquis",true,2,"usage","USAGE_INVALID",true]
+      ["record",true,2,"usage","USAGE_INVALID",true]
+      ["record",true,2,"usage","USAGE_INVALID",true]
+      ["query",true,3,"input","REVIEW_NOT_FOUND",true]
+      ["inspect",true,3,"input","RECORD_NOT_FOUND",true]
+      ["list",true,4,"filesystem","FILE_ACCESS_FAILED",true]
+      ["list",true,5,"environment","DIRECTORY_UNSET",true]
+      []
+      ```
+  }
+}
+
+case "dry run reports the change without writing" {
+  $ . ./env.sh; cat reviews/* > before; croquis start --title x --dry-run --format json | jq -c '[.dryRun, .fileChanges[0].action, .fileChanges[0].state]'; croquis record "$R" context x --dry-run --format json | jq -c '[.dryRun, .result.id, .fileChanges[0].action, .fileChanges[0].state]'; cat reviews/* | cmp - before && ls reviews | wc -l | tr -d ' '
+  assert {
+    exit 0
+    stdout text equals ```
+      [true,"create","planned"]
+      [true,1,"modify","planned"]
+      1
+      ```
+  }
+}
+
+case "explicit actor overrides the environment" {
+  $ . ./env.sh; croquis record "$R" context one && croquis record "$R" context two --actor explicit && croquis query "$R" --format json | jq -c '[.result[].actor]'
+  assert {
+    stdout text contains "[\"default-actor\",\"explicit\"]"
+  }
+}
+
+case "text output" {
+  $ . ./env.sh; croquis record "$R" finding "first line\nsecond" --basis observed --source a.go > /dev/null; croquis inspect "$R" 2 | sed 's/ at .*//'
+  assert {
+    stdout text equals ```
+      #2 finding by default-actor
+        first line\nsecond
+        sources: a.go
+        evidence: #1
+      ```
+  }
+}
+
+case "help for every command succeeds without configuration" {
+  $ for c in "" start list record query inspect; do env -u CROQUIS_DIR -u CROQUIS_ACTOR croquis $c --help > /dev/null && env -u CROQUIS_DIR croquis $c --help --format json | jq -e .name > /dev/null || echo "failed: $c"; done
+  assert {
+    exit 0
+    stdout empty
+  }
+}
