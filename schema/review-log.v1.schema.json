@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tooppoo/croquis/schema/review-log.v1.schema.json",
+  "title": "croquis review log line v1",
+  "description": "A review log is a <review-id>.jsonl file. Line 1 matches $defs/header and every later line matches $defs/record. This schema is provisional.",
+  "oneOf": [{ "$ref": "#/$defs/header" }, { "$ref": "#/$defs/record" }],
+  "$defs": {
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "schema_version", "id", "title", "created_at"],
+      "properties": {
+        "type": { "const": "header" },
+        "schema_version": { "const": 1 },
+        "id": { "type": "string", "format": "uuid", "description": "Review ID. Equals the file name without .jsonl." },
+        "title": { "type": "string" },
+        "issue": { "type": "string", "description": "Related issue URL, kept as a reference string." },
+        "pr": { "type": "string", "description": "Related pull request URL, kept as a reference string." },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "record": {
+      "type": "object",
+      "required": ["id", "type", "actor", "timestamp", "text"],
+      "properties": {
+        "id": { "$ref": "#/$defs/recordId", "description": "Sequential within the review, starting at 1." },
+        "type": { "enum": ["context", "activity", "evidence", "finding", "response", "assessment"] },
+        "actor": { "type": "string", "description": "Self-declared name of the recorder." },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "text": { "type": "string" },
+        "sources": { "$ref": "#/$defs/strings", "description": "Referenced files, URLs, or artifacts." },
+        "skills": { "$ref": "#/$defs/strings", "description": "Skills or review policies used." },
+        "tools": { "$ref": "#/$defs/strings", "description": "Tools used." }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "type": { "enum": ["context", "activity", "evidence"] }
+          }
+        },
+        {
+          "properties": {
+            "type": { "const": "finding" },
+            "evidence_ids": { "$ref": "#/$defs/evidenceIds" }
+          }
+        },
+        {
+          "required": ["finding_id"],
+          "properties": {
+            "type": { "const": "response" },
+            "finding_id": { "$ref": "#/$defs/recordId", "description": "ID of a finding record in this file." },
+            "evidence_ids": { "$ref": "#/$defs/evidenceIds" }
+          }
+        },
+        {
+          "required": ["target_id"],
+          "properties": {
+            "type": { "const": "assessment" },
+            "target_id": { "$ref": "#/$defs/recordId", "description": "ID of a finding or response record in this file." },
+            "evidence_ids": { "$ref": "#/$defs/evidenceIds" }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "recordId": { "type": "integer", "minimum": 1 },
+    "evidenceIds": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/recordId" },
+      "description": "IDs of evidence records in this file."
+    },
+    "strings": { "type": "array", "items": { "type": "string" } }
+  }
+}
