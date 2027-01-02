@@ -27,99 +27,196 @@ case "success writes one JSON envelope to stdout" {
   }
 }
 
-case "failure writes one JSON envelope to stderr and identifies its category" {
-  write <"failures.sh"> ```
-    . ./env.sh
-    try() {
-      "$@" --format json > out 2> err
-      code=$?
-      jq -c --argjson code "$code" '[.command, .exitCode == $code, .exitCode, .error.category, .error.code, .error.recoverable]' err
-      cat out
-    }
-    try croquis bogus
-    try croquis record "$R" response "no finding"
-    try croquis record "$R" context "no reference" --finding 1
-    try croquis query 550e8400-e29b-41d4-a716-446655440000
-    try croquis inspect "$R" 1
-    try env CROQUIS_DIR=missing croquis list
-    try env -u CROQUIS_DIR croquis list
-    croquis query "$R" --format json | jq -c .result
-    ```
-  $ sh failures.sh
+case "a usage error writes one JSON envelope to stderr and exits with 2" {
+  $ . ./env.sh; croquis bogus --format json 2> err
   assert {
-    stdout text equals ```
-      ["croquis",true,2,"usage","USAGE_INVALID",true]
-      ["record",true,2,"usage","USAGE_INVALID",true]
-      ["record",true,2,"usage","USAGE_INVALID",true]
-      ["query",true,3,"input","REVIEW_NOT_FOUND",true]
-      ["inspect",true,3,"input","RECORD_NOT_FOUND",true]
-      ["list",true,4,"filesystem","FILE_ACCESS_FAILED",true]
-      ["list",true,5,"environment","DIRECTORY_UNSET",true]
-      []
-      ```
+    exit 2
+    stdout empty
+  }
+  $ jq -c '[.command, .exitCode, .error.category, .error.code, .error.recoverable]' err
+  assert {
+    stdout text equals "[\"croquis\",2,\"usage\",\"USAGE_INVALID\",true]\n"
+  }
+  $ . ./env.sh; croquis record "$R" response "no finding" --format json 2> err
+  assert {
+    exit 2
+    stdout empty
+  }
+  $ jq -c '[.command, .exitCode, .error.category, .error.code, .error.recoverable]' err
+  assert {
+    stdout text equals "[\"record\",2,\"usage\",\"USAGE_INVALID\",true]\n"
+  }
+  $ . ./env.sh; croquis record "$R" context "no reference" --finding 1 --format json 2> err
+  assert {
+    exit 2
+    stdout empty
+  }
+  $ jq -c '[.command, .exitCode, .error.category, .error.code, .error.recoverable]' err
+  assert {
+    stdout text equals "[\"record\",2,\"usage\",\"USAGE_INVALID\",true]\n"
+  }
+  $ . ./env.sh; croquis query "$R"
+  assert {
+    exit 0
+    stdout empty
+  }
+}
+
+case "a missing review or record writes one JSON envelope to stderr and exits with 3" {
+  $ . ./env.sh; croquis query 550e8400-e29b-41d4-a716-446655440000 --format json 2> err
+  assert {
+    exit 3
+    stdout empty
+  }
+  $ jq -c '[.command, .exitCode, .error.category, .error.code, .error.recoverable]' err
+  assert {
+    stdout text equals "[\"query\",3,\"input\",\"REVIEW_NOT_FOUND\",true]\n"
+  }
+  $ . ./env.sh; croquis inspect "$R" 1 --format json 2> err
+  assert {
+    exit 3
+    stdout empty
+  }
+  $ jq -c '[.command, .exitCode, .error.category, .error.code, .error.recoverable]' err
+  assert {
+    stdout text equals "[\"inspect\",3,\"input\",\"RECORD_NOT_FOUND\",true]\n"
+  }
+}
+
+case "an unusable CROQUIS_DIR writes one JSON envelope to stderr and exits with 4 or 5" {
+  $ CROQUIS_DIR=missing croquis list --format json 2> err
+  assert {
+    exit 4
+    stdout empty
+  }
+  $ jq -c '[.command, .exitCode, .error.category, .error.code, .error.recoverable]' err
+  assert {
+    stdout text equals "[\"list\",4,\"filesystem\",\"FILE_ACCESS_FAILED\",true]\n"
+  }
+  $ env -u CROQUIS_DIR croquis list --format json 2> err
+  assert {
+    exit 5
+    stdout empty
+  }
+  $ jq -c '[.command, .exitCode, .error.category, .error.code, .error.recoverable]' err
+  assert {
+    stdout text equals "[\"list\",5,\"environment\",\"DIRECTORY_UNSET\",true]\n"
   }
 }
 
 case "a failed write reports whether the log changed" {
-  write <"limited.sh"> ```
-    . ./env.sh
-    trap '' XFSZ
+  write <"limit.sh"> ```
     long=$(printf '%0600d' 0)
-    limited() {
-      (ulimit -f 1; "$@" --format json 2>&1) | jq -c '[.command, .exitCode, .error.code, [.fileChanges[] | [.action, .state]]]'
-    }
-    limited croquis record "$R" context "$long"
-    limited croquis start --title "$long"
-    CROQUIS_DIR=missing limited croquis start --title "$long"
-    (ulimit -f 1; croquis start --title "$long" 2>&1) | grep -c '^completed: create '
+    trap '' XFSZ
+    ulimit -f 1
     ```
-  $ sh limited.sh
+  $ . ./env.sh; . ./limit.sh; croquis record "$R" context "$long" --format json
   assert {
-    stdout text equals ```
-      ["record",4,"WRITE_INCOMPLETE",[["modify","completed"]]]
-      ["start",4,"WRITE_INCOMPLETE",[["create","completed"]]]
-      ["start",4,"FILE_ACCESS_FAILED",[]]
-      1
-      ```
+    exit 4
+    stdout empty
+    stderr text contains "\"code\":\"WRITE_INCOMPLETE\""
+    stderr text contains "\"action\":\"modify\""
+    stderr text contains "\"state\":\"completed\""
+  }
+  $ . ./env.sh; . ./limit.sh; croquis start --title "$long" --format json
+  assert {
+    exit 4
+    stdout empty
+    stderr text contains "\"code\":\"WRITE_INCOMPLETE\""
+    stderr text contains "\"action\":\"create\""
+    stderr text contains "\"state\":\"completed\""
+  }
+  $ . ./env.sh; . ./limit.sh; croquis start --title "$long"
+  assert {
+    exit 4
+    stdout empty
+    stderr text contains "error[WRITE_INCOMPLETE]"
+    stderr text contains "completed: create "
+  }
+  $ . ./env.sh; . ./limit.sh; CROQUIS_DIR=missing croquis start --title "$long" --format json
+  assert {
+    exit 4
+    stdout empty
+    stderr text contains "\"code\":\"FILE_ACCESS_FAILED\""
+    stderr text contains "\"fileChanges\":[]"
   }
 }
 
 case "references must name an existing record of an accepted type" {
-  write <"references.sh"> ```
-    . ./env.sh
-    croquis record "$R" evidence "e" > /dev/null
-    croquis record "$R" finding "f" --evidence 1 > /dev/null
-    croquis record "$R" response "r" --finding 2 > /dev/null
-    cp "reviews/$R.jsonl" before
-    try() {
-      croquis record "$R" "$@" --format json 2>&1 | jq -c '[.exitCode, .error.code, .error.message]'
-    }
-    try finding x --evidence 2
-    try finding x --evidence 1 --evidence 4
-    try finding x --basis b --evidence 4
-    try response x --finding 1
-    try response x --finding 4 --dry-run
-    try assessment x --target 1
-    try assessment x --target 2 --evidence 3
-    cmp before "reviews/$R.jsonl" && echo unchanged
-    try assessment x --target 2 --evidence 1
-    try assessment x --target 3
-    ```
-  $ sh references.sh
+  $ . ./env.sh; croquis record "$R" evidence e
   assert {
     exit 0
-    stdout text equals ```
-      [3,"REFERENCE_INVALID","Record 2 given to --evidence is finding, not evidence."]
-      [3,"REFERENCE_INVALID","Record 4 given to --evidence does not exist."]
-      [3,"REFERENCE_INVALID","Record 4 given to --evidence does not exist."]
-      [3,"REFERENCE_INVALID","Record 1 given to --finding is evidence, not finding."]
-      [3,"REFERENCE_INVALID","Record 4 given to --finding does not exist."]
-      [3,"REFERENCE_INVALID","Record 1 given to --target is evidence, not finding or response."]
-      [3,"REFERENCE_INVALID","Record 3 given to --evidence is response, not evidence."]
-      unchanged
-      [0,null,null]
-      [0,null,null]
-      ```
+    stdout text equals "1\n"
+  }
+  $ . ./env.sh; croquis record "$R" finding f --evidence 1
+  assert {
+    exit 0
+    stdout text equals "2\n"
+  }
+  $ . ./env.sh; croquis record "$R" response r --finding 2
+  assert {
+    exit 0
+    stdout text equals "3\n"
+  }
+  $ cp -r reviews before
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; croquis record "$R" finding x --evidence 2
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[REFERENCE_INVALID]: Record 2 given to --evidence is finding, not evidence."
+  }
+  $ . ./env.sh; croquis record "$R" finding x --evidence 1 --evidence 4
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[REFERENCE_INVALID]: Record 4 given to --evidence does not exist."
+  }
+  $ . ./env.sh; croquis record "$R" finding x --basis b --evidence 4
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[REFERENCE_INVALID]: Record 4 given to --evidence does not exist."
+  }
+  $ . ./env.sh; croquis record "$R" response x --finding 1
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[REFERENCE_INVALID]: Record 1 given to --finding is evidence, not finding."
+  }
+  $ . ./env.sh; croquis record "$R" response x --finding 4 --dry-run
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[REFERENCE_INVALID]: Record 4 given to --finding does not exist."
+  }
+  $ . ./env.sh; croquis record "$R" assessment x --target 1
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[REFERENCE_INVALID]: Record 1 given to --target is evidence, not finding or response."
+  }
+  $ . ./env.sh; croquis record "$R" assessment x --target 2 --evidence 3
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[REFERENCE_INVALID]: Record 3 given to --evidence is response, not evidence."
+  }
+  $ diff -r before reviews
+  assert {
+    exit 0
+  }
+  $ . ./env.sh; croquis record "$R" assessment x --target 2 --evidence 1
+  assert {
+    exit 0
+    stdout text equals "4\n"
+  }
+  $ . ./env.sh; croquis record "$R" assessment x --target 3
+  assert {
+    exit 0
+    stdout text equals "5\n"
   }
 }
 
