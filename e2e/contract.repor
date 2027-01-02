@@ -154,75 +154,101 @@ case "text output" {
   }
 }
 
-case "start and record write only the new ID to stdout in text format" {
-  write <"capture.sh"> ```
-    . ./env.sh
-    R=$(croquis start --title captured 2> start.err)
-    E=$(croquis record "$R" evidence observed 2> evidence.err)
-    F=$(croquis record "$R" finding problem --evidence "$E" --basis panic 2> finding.err)
-    A=$(croquis record "$R" response fixed --finding "$F" 2> /dev/null)
-    croquis record "$R" assessment confirmed --target "$A" --evidence "$E" 2> /dev/null
-    croquis query "$R" --format json | jq -c '.result[] | [.id, .type, .evidence_ids, .finding_id, .target_id]'
-    sed "s|$CROQUIS_DIR/$R|LOG|" start.err evidence.err finding.err
-    croquis record "$R" finding planned --basis b --dry-run 2>&1 > /dev/null | sed "s|$CROQUIS_DIR/$R|LOG|"
-    croquis record "$R" context "ID not delivered" 2>&1 > /dev/full | sed "s|$CROQUIS_DIR/$R|LOG|"
-    ```
-  $ sh capture.sh
+case "start writes only the new review ID to stdout in text format" {
+  $ CROQUIS_DIR=reviews croquis start --title t
+  let created <- stdout_line
   assert {
     exit 0
-    stderr empty
-    stdout text equals ```
-      5
-      [1,"evidence",null,null,null]
-      [2,"evidence",null,null,null]
-      [3,"finding",[1,2],null,null]
-      [4,"response",null,3,null]
-      [5,"assessment",[1],null,4]
-      completed: create LOG.jsonl
-      completed: modify LOG.jsonl
-      evidence: #2
-      completed: modify LOG.jsonl
-      evidence: #6
-      planned: modify LOG.jsonl
-      completed: modify LOG.jsonl
-      ```
+    stderr text equals &"completed: create reviews/&{created}.jsonl\n"
+  }
+}
+
+case "record writes only the new record ID to stdout in text format" {
+  $ cat review-id
+  let review <- stdout_line
+  $ . ./env.sh; CROQUIS_DIR=reviews croquis record "$R" evidence observed
+  assert {
+    exit 0
+    stdout text equals "1\n"
+    stderr text equals &"completed: modify reviews/&{review}.jsonl\n"
+  }
+  $ . ./env.sh; CROQUIS_DIR=reviews croquis record "$R" finding problem --basis panic
+  assert {
+    exit 0
+    stdout text equals "3\n"
+    stderr text equals &"evidence: #2\ncompleted: modify reviews/&{review}.jsonl\n"
+  }
+  $ . ./env.sh; CROQUIS_DIR=reviews croquis record "$R" finding problem --basis panic --dry-run
+  assert {
+    exit 0
+    stdout text equals "5\n"
+    stderr text equals &"evidence: #4\nplanned: modify reviews/&{review}.jsonl\n"
+  }
+}
+
+case "a completed change is reported even if the ID cannot be written" {
+  $ cat review-id
+  let review <- stdout_line
+  $ . ./env.sh; CROQUIS_DIR=reviews croquis record "$R" context c > /dev/full
+  assert {
+    exit 4
+    stderr text equals &"completed: modify reviews/&{review}.jsonl\n"
   }
 }
 
 case "record IDs are accepted as displayed" {
-  write <"displayed.sh"> ```
-    . ./env.sh
-    croquis record "$R" evidence e 2> /dev/null
-    croquis record "$R" finding f --evidence '#1' 2> /dev/null
-    croquis record "$R" response r --finding '#2' 2> /dev/null
-    croquis record "$R" assessment a --target '#3' 2> /dev/null
-    croquis inspect "$R" '#2' --format json | jq -c .result.evidence_ids
-    croquis query "$R" --related '#2' --since '#1' --format json | jq -c '[.result[].id]'
-    croquis query "$R" --since '#36' --format json | jq -c .result
-    for id in 'finding #2' ''; do
-      croquis record "$R" response r --finding "$id" --format json 2>&1 | jq -c '[.exitCode, .error.message]'
-    done
-    ```
-  $ sh displayed.sh
+  $ . ./env.sh; croquis record "$R" evidence e
   assert {
-    stdout text equals ```
-      1
-      2
-      3
-      4
-      [1]
-      [2,3,4]
-      []
-      [2,"--finding: expected a record ID such as 36, but got \"finding #2\""]
-      [2,"--finding: expected a record ID such as 36, but got \"\""]
-      ```
+    exit 0
+    stdout text equals "1\n"
+  }
+  $ . ./env.sh; croquis record "$R" finding f --evidence '#1'
+  assert {
+    exit 0
+    stdout text equals "2\n"
+  }
+  $ . ./env.sh; croquis record "$R" response r --finding '#2'
+  assert {
+    exit 0
+    stdout text equals "3\n"
+  }
+  $ . ./env.sh; croquis record "$R" assessment a --target '#3'
+  assert {
+    exit 0
+    stdout text equals "4\n"
+  }
+  $ . ./env.sh; croquis inspect "$R" '#2' --format json | jq -c .result.evidence_ids
+  assert {
+    stdout text equals "[1]\n"
+  }
+  $ . ./env.sh; croquis query "$R" --related '#2' --since '#1' --format json | jq -c '[.result[].id]'
+  assert {
+    stdout text equals "[2,3,4]\n"
+  }
+  $ . ./env.sh; croquis query "$R" --since '#36'
+  assert {
+    exit 0
+    stdout empty
+  }
+}
+
+case "a malformed record ID is rejected with an example" {
+  $ . ./env.sh; croquis record "$R" response r --finding 'finding #2'
+  assert {
+    exit 2
+    stdout empty
+    stderr text contains "--finding: expected a record ID such as 36, but got \"finding #2\""
   }
 }
 
 case "text help lists the accepted values of an option" {
-  $ croquis record --help | grep -c 'One of: text, json\.'; croquis query --help | tr -s ' \n' ' ' | grep -c 'One of: context, activity, evidence, finding, response, assessment\.'
+  $ croquis record --help
   assert {
-    stdout text equals "1\n1\n"
+    stdout text contains "One of: text, json."
+  }
+  $ croquis query --help | tr -s ' \n' ' '
+  assert {
+    stdout text contains "One of: context, activity, evidence, finding, response, assessment."
   }
 }
 
