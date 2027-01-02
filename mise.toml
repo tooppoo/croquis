@@ -1,0 +1,5 @@
+[tools]
+"github:tooppoo/enozunu" = "0.10.0"
+"github:tooppoo/git-kura" = "0.2.1"
+"github:tooppoo/rellog" = "0.2.0"
+"github:tooppoo/reportage" = "0.0.11"
