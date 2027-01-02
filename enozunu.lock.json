@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "url": "https://github.com/cursor/plugins",
+      "selector": {
+        "type": "branch",
+        "value": "main"
+      },
+      "resolved_revision": "6806285baa693aa11896f68bdb1b9d12d54ff779"
+    },
+    {
+      "url": "https://github.com/mattpocock/skills",
+      "selector": {
+        "type": "branch",
+        "value": "main"
+      },
+      "resolved_revision": "558baad362af1352fb24c7998d758ba15ed8d581"
+    },
+    {
+      "url": "https://github.com/tooppoo/catalog-agent-tools",
+      "selector": {
+        "type": "branch",
+        "value": "main"
+      },
+      "resolved_revision": "f6f2787b8011db44c17ec3a81fc299b089edb984"
+    },
+    {
+      "url": "https://github.com/tooppoo/git-kura",
+      "selector": {
+        "type": "branch",
+        "value": "main"
+      },
+      "resolved_revision": "80b8adb33fc05d9d798e86642ab5f071d0d4d9f9"
+    },
+    {
+      "url": "https://github.com/tooppoo/rellog",
+      "selector": {
+        "type": "branch",
+        "value": "main"
+      },
+      "resolved_revision": "809ef42d54ae2286c8044932e9b4a9b5dca0c17e"
+    },
+    {
+      "url": "https://github.com/tooppoo/reportage",
+      "selector": {
+        "type": "branch",
+        "value": "main"
+      },
+      "resolved_revision": "05ac42f3c38f98a0640b79c3224eb029ffc65cb3"
+    }
+  ]
+}
