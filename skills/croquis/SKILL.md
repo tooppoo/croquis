@@ -27,5 +27,5 @@ croquis record REVIEW_ID assessment "Fix confirmed" --target RESPONSE_ID --evide
 - Run `croquis record --help` for record types and the options each type accepts. Add `--format json` to any command, including help, for machine-readable output.
 - `start` and `record` return the ID to use in later commands. Check IDs with `query` before you reference them. croquis does not verify that a referenced record exists.
 - To refer to an item in another document, such as a finding in a review report, put its location and ID in one source: `--source reports/r1.json#F1`. Keep the original document.
-- Do not record credentials, including passwords or signatures in URLs. Values are stored in the shared log and returned unchanged.
+- Do not record credentials. croquis removes the user name and password from URLs in `--issue`, `--pr`, and `--source`, but stores everything else unchanged, including signed query parameters and the record text.
 - `--source` in `query` matches partially, so `r1.json#F1` also matches `r1.json#F10`.

@@ -14,8 +14,8 @@
         "schema_version": { "const": 1 },
         "id": { "type": "string", "format": "uuid", "description": "Review ID. Equals the file name without .jsonl." },
         "title": { "type": "string" },
-        "issue": { "type": "string", "description": "Related issue URL, kept as a reference string." },
-        "pr": { "type": "string", "description": "Related pull request URL, kept as a reference string." },
+        "issue": { "type": "string", "description": "Related issue URL, kept as a reference string. croquis removes URL credentials." },
+        "pr": { "type": "string", "description": "Related pull request URL, kept as a reference string. croquis removes URL credentials." },
         "created_at": { "type": "string", "format": "date-time" }
       }
     },
@@ -28,7 +28,7 @@
         "actor": { "type": "string", "description": "Self-declared name of the recorder." },
         "timestamp": { "type": "string", "format": "date-time" },
         "text": { "type": "string" },
-        "sources": { "$ref": "#/$defs/strings", "description": "Referenced files, URLs, or artifacts." },
+        "sources": { "$ref": "#/$defs/strings", "description": "Referenced files, URLs, or artifacts. croquis removes URL credentials." },
         "skills": { "$ref": "#/$defs/strings", "description": "Skills or review policies used." },
         "tools": { "$ref": "#/$defs/strings", "description": "Tools used." }
       },

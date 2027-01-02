@@ -50,9 +50,9 @@ func (m Mutation) apply(action, path string, write func() (changed bool, err err
 }
 
 type StartCmd struct {
-	Title string `required:"" help:"Task title."`
-	Issue string `help:"Related issue URL. Stored as is, never fetched." placeholder:"URL"`
-	PR    string `name:"pr" help:"Related pull request URL. Stored as is, never fetched." placeholder:"URL"`
+	Title string    `required:"" help:"Task title."`
+	Issue Reference `help:"Related issue URL. Stored without URL credentials, never fetched." placeholder:"URL"`
+	PR    Reference `name:"pr" help:"Related pull request URL. Stored without URL credentials, never fetched." placeholder:"URL"`
 	Mutation
 }
 
@@ -72,9 +72,9 @@ func (c StartCmd) execute(s Store) (Outcome, error) {
 }
 
 type ListCmd struct {
-	Title string `help:"Keep titles containing this text."`
-	Issue string `help:"Keep reviews with this issue URL or number. A number matches every repository." placeholder:"NUMBER_OR_URL"`
-	PR    string `name:"pr" help:"Keep reviews with this pull request URL or number. A number matches every repository." placeholder:"NUMBER_OR_URL"`
+	Title string    `help:"Keep titles containing this text."`
+	Issue Reference `help:"Keep reviews with this issue URL or number. A number matches every repository." placeholder:"NUMBER_OR_URL"`
+	PR    Reference `name:"pr" help:"Keep reviews with this pull request URL or number. A number matches every repository." placeholder:"NUMBER_OR_URL"`
 }
 
 func (ListCmd) resultType() reflect.Type { return reflect.TypeFor[[]Header]() }
@@ -92,14 +92,14 @@ type RecordCmd struct {
 	Type     RecordType `arg:"" enum:"${record_types}" help:"context: requirements, background, intent, constraints. activity: what was examined, cleared, or left unchecked. evidence: observations and verification results. finding: a problem, proposal, or evaluation. response: a fix, rebuttal, or deferral of a finding. assessment: a re-evaluation of a finding or response."`
 	Text     string     `arg:"" help:"Body of the record."`
 
-	Actor    string   `required:"" env:"CROQUIS_ACTOR" help:"Name of the recorder."`
-	Source   []string `sep:"none" help:"Referenced file, URL, or artifact."`
-	Skill    []string `sep:"none" help:"Skill or review policy used."`
-	Tool     []string `sep:"none" help:"Tool used."`
-	Evidence []int    `sep:"none" help:"ID of a supporting evidence record." placeholder:"ID" applies_to:"finding,response,assessment"`
-	Finding  int      `help:"ID of the finding being answered." placeholder:"ID" applies_to:"response" required_for:"response"`
-	Target   int      `help:"ID of the finding or response being assessed." placeholder:"ID" applies_to:"assessment" required_for:"assessment"`
-	Basis    string   `help:"Also create an evidence record with this text and link the finding to it. It shares source, skill, and tool." applies_to:"finding"`
+	Actor    string      `required:"" env:"CROQUIS_ACTOR" help:"Name of the recorder."`
+	Source   []Reference `sep:"none" help:"Referenced file, URL, or artifact. Stored without URL credentials."`
+	Skill    []string    `sep:"none" help:"Skill or review policy used."`
+	Tool     []string    `sep:"none" help:"Tool used."`
+	Evidence []int       `sep:"none" help:"ID of a supporting evidence record." placeholder:"ID" applies_to:"finding,response,assessment"`
+	Finding  int         `help:"ID of the finding being answered." placeholder:"ID" applies_to:"response" required_for:"response"`
+	Target   int         `help:"ID of the finding or response being assessed." placeholder:"ID" applies_to:"assessment" required_for:"assessment"`
+	Basis    string      `help:"Also create an evidence record with this text and link the finding to it. It shares source, skill, and tool." applies_to:"finding"`
 	Mutation
 }
 
@@ -164,7 +164,7 @@ type QueryCmd struct {
 	ReviewID uuid.UUID `arg:"" help:"Review ID returned by start or list."`
 
 	Type    RecordType `enum:",${record_types}" default:"" help:"Keep this record type."`
-	Source  string     `help:"Keep records with a source containing this text."`
+	Source  Reference  `help:"Keep records with a source containing this text."`
 	Skill   string     `help:"Keep records with exactly this skill."`
 	Tool    string     `help:"Keep records with exactly this tool."`
 	Actor   string     `help:"Keep records by exactly this actor."`

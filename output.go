@@ -197,8 +197,14 @@ func writeRecord(b *strings.Builder, r Record) {
 	}
 }
 
-func writeList(b *strings.Builder, label string, values ...string) {
-	if joined := strings.Join(values, ", "); joined != "" {
-		fmt.Fprintf(b, "  %s: %s\n", label, joined)
+func writeList[T ~string](b *strings.Builder, label string, values ...T) {
+	var joined []string
+	for _, v := range values {
+		if v != "" {
+			joined = append(joined, string(v))
+		}
+	}
+	if len(joined) > 0 {
+		fmt.Fprintf(b, "  %s: %s\n", label, strings.Join(joined, ", "))
 	}
 }

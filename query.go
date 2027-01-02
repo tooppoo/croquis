@@ -21,7 +21,7 @@ func (q QueryCmd) filter(records []Record) []Record {
 			(q.Actor == "" || r.Actor == q.Actor) &&
 			(q.Skill == "" || slices.Contains(r.Skills, q.Skill)) &&
 			(q.Tool == "" || slices.Contains(r.Tools, q.Tool)) &&
-			(q.Source == "" || slices.ContainsFunc(r.Sources, func(s string) bool { return strings.Contains(s, q.Source) })) &&
+			(q.Source == "" || slices.ContainsFunc(r.Sources, func(s Reference) bool { return strings.Contains(string(s), string(q.Source)) })) &&
 			strings.Contains(r.Text, q.Text) {
 			matched = append(matched, r)
 		}
@@ -49,13 +49,13 @@ func related(records []Record, origin int) map[int]bool {
 	return reachable
 }
 
-func matchesReference(stored, wanted string) bool {
+func matchesReference(stored, wanted Reference) bool {
 	if wanted == "" || stored == wanted {
 		return true
 	}
-	if _, err := strconv.ParseUint(wanted, 10, 64); err != nil {
+	if _, err := strconv.ParseUint(string(wanted), 10, 64); err != nil {
 		return false
 	}
-	u, err := url.Parse(stored)
-	return err == nil && path.Base(u.Path) == wanted
+	u, err := url.Parse(string(stored))
+	return err == nil && path.Base(u.Path) == string(wanted)
 }

@@ -84,6 +84,32 @@ case "a failed write reports whether the log changed" {
   }
 }
 
+case "URL credentials are neither stored nor shown" {
+  $ . ./env.sh; croquis start --title "private" --issue https://user:secret@example.com/p/issues/53 --pr https://secret@example.com/p/pull/7 --format json | jq -r .result.id > review-id; . ./env.sh; croquis record "$R" evidence ok --source 'see https://user:sec%ret@example.com/a?b=c@d#F1' --source https://example.com/@user --source git@example.com:p.git --source src/a@b.go > /dev/null; cat "reviews/$R.jsonl"; croquis list; croquis list --issue https://user:secret@example.com/p/issues/53 --format json; croquis query "$R"; croquis query "$R" --format json
+  assert {
+    exit 0
+    not {
+      stdout text contains "secret"
+    }
+    not {
+      stdout text contains "sec%ret"
+    }
+    stdout text contains "\"issue\":\"https://example.com/p/issues/53\",\"pr\":\"https://example.com/p/pull/7\""
+    stdout text contains "  sources: see https://example.com/a?b=c@d#F1, https://example.com/@user, git@example.com:p.git, src/a@b.go\n"
+  }
+  $ . ./env.sh; croquis list --issue https://user:secret@example.com/p/issues/53 --format json | jq -c '[.result[].title]'
+  assert {
+    stdout text equals "[\"private\"]\n"
+  }
+  $ . ./env.sh; sed 's#https://example.com/p/issues#https://user:secret@example.com/p/issues#' "reviews/$R.jsonl" > edited && grep -c secret edited && mv edited "reviews/$R.jsonl" && croquis list --issue 53
+  assert {
+    stdout text contains "  issue: https://example.com/p/issues/53\n"
+    not {
+      stdout text contains "secret"
+    }
+  }
+}
+
 case "dry run reports the change without writing" {
   $ . ./env.sh; cat reviews/* > before; croquis start --title x --dry-run --format json | jq -c '[.dryRun, .fileChanges[0].action, .fileChanges[0].state]'; croquis record "$R" context x --dry-run --format json | jq -c '[.dryRun, .result.id, .fileChanges[0].action, .fileChanges[0].state]'; cat reviews/* | cmp - before && ls reviews | wc -l | tr -d ' '
   assert {

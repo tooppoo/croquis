@@ -64,7 +64,7 @@ func (m modelRecord) args(review string) []string {
 
 func (m modelRecord) matches(r Record) bool {
 	return r.ID == m.id && string(r.Type) == m.kind && r.Actor == m.actor && r.Text == m.text &&
-		slices.Equal(r.Sources, m.sources) && slices.Equal(r.Skills, m.skills) && slices.Equal(r.Tools, m.tools) &&
+		slices.EqualFunc(r.Sources, m.sources, func(r Reference, s string) bool { return string(r) == s }) && slices.Equal(r.Skills, m.skills) && slices.Equal(r.Tools, m.tools) &&
 		slices.Equal(r.EvidenceIDs, m.evidence) && r.FindingID == m.finding && r.TargetID == m.target
 }
 
