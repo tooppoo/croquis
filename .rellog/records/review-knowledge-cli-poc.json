@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "review-knowledge-cli-poc",
+  "revision": 1,
+  "intent": "Let agents that take turns on one task reuse each other's review knowledge, and learn whether a dedicated CLI is worth maintaining",
+  "outcome": "A provisional croquis CLI written in Go can start, list, record, query, and inspect review logs stored as one JSONL file per review. The log schema is published, every command explains itself through machine-readable help, and a Skill covers operation",
+  "sources": [
+    "issue:1"
+  ]
+}
