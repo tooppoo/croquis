@@ -69,11 +69,11 @@ func (s Store) path(id uuid.UUID) string {
 	return filepath.Join(s.dir, id.String()+".jsonl")
 }
 
-func (s Store) create(h Header) error {
+func (s Store) create(h Header) (changed bool, err error) {
 	return s.write(h.ID, os.O_CREATE|os.O_EXCL, h)
 }
 
-func (s Store) append(id uuid.UUID, records []Record) error {
+func (s Store) append(id uuid.UUID, records []Record) (changed bool, err error) {
 	lines := make([]any, len(records))
 	for i, r := range records {
 		lines[i] = r
@@ -81,19 +81,29 @@ func (s Store) append(id uuid.UUID, records []Record) error {
 	return s.write(id, os.O_APPEND, lines...)
 }
 
-func (s Store) write(id uuid.UUID, mode int, lines ...any) error {
+func (s Store) write(id uuid.UUID, mode int, lines ...any) (changed bool, err error) {
 	var buf bytes.Buffer
 	for _, line := range lines {
 		if err := encodeJSON(&buf, line); err != nil {
-			return err
+			return false, err
 		}
 	}
 	f, err := os.OpenFile(s.path(id), os.O_WRONLY|mode, 0o644)
 	if err != nil {
-		return err
+		return false, err
 	}
-	_, err = f.Write(buf.Bytes())
-	return errors.Join(err, f.Close())
+	written, err := f.Write(buf.Bytes())
+	err = errors.Join(err, f.Close())
+	changed = written > 0 || mode&os.O_CREATE != 0
+	if err != nil && changed {
+		err = &Failure{
+			Code: "WRITE_INCOMPLETE", Category: categoryFilesystem,
+			Message:  fmt.Sprintf("The review log was changed but may be incomplete: %v.", err),
+			Recovery: "Free space or fix the file system, remove the incomplete last line (or the file if it has no complete line), then run the command again.",
+			Path:     s.path(id),
+		}
+	}
+	return changed, err
 }
 
 func (s Store) headers() ([]Header, error) {

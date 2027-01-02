@@ -60,6 +60,30 @@ case "failure writes one JSON envelope to stderr and identifies its category" {
   }
 }
 
+case "a failed write reports whether the log changed" {
+  write <"limited.sh"> ```
+    . ./env.sh
+    trap '' XFSZ
+    long=$(printf '%0600d' 0)
+    limited() {
+      (ulimit -f 1; "$@" --format json 2>&1) | jq -c '[.command, .exitCode, .error.code, [.fileChanges[] | [.action, .state]]]'
+    }
+    limited croquis record "$R" context "$long"
+    limited croquis start --title "$long"
+    CROQUIS_DIR=missing limited croquis start --title "$long"
+    (ulimit -f 1; croquis start --title "$long" 2>&1) | grep -c '^completed: create '
+    ```
+  $ sh limited.sh
+  assert {
+    stdout text equals ```
+      ["record",4,"WRITE_INCOMPLETE",[["modify","completed"]]]
+      ["start",4,"WRITE_INCOMPLETE",[["create","completed"]]]
+      ["start",4,"FILE_ACCESS_FAILED",[]]
+      1
+      ```
+  }
+}
+
 case "dry run reports the change without writing" {
   $ . ./env.sh; cat reviews/* > before; croquis start --title x --dry-run --format json | jq -c '[.dryRun, .fileChanges[0].action, .fileChanges[0].state]'; croquis record "$R" context x --dry-run --format json | jq -c '[.dryRun, .result.id, .fileChanges[0].action, .fileChanges[0].state]'; cat reviews/* | cmp - before && ls reviews | wc -l | tr -d ' '
   assert {

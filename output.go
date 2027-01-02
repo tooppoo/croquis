@@ -145,6 +145,7 @@ func (r Report) text() string {
 		if f.Recovery != "" {
 			fmt.Fprintf(&b, "  recovery: %s\n", f.Recovery)
 		}
+		writeFileChanges(&b, r.Outcome.FileChanges)
 		return b.String()
 	}
 	switch result := r.Outcome.Result.(type) {
@@ -168,10 +169,14 @@ func (r Report) text() string {
 	case Record:
 		writeRecord(&b, result)
 	}
-	for _, c := range r.Outcome.FileChanges {
-		fmt.Fprintf(&b, "%s: %s %s\n", c.State, c.Action, c.Path)
-	}
+	writeFileChanges(&b, r.Outcome.FileChanges)
 	return b.String()
+}
+
+func writeFileChanges(b *strings.Builder, changes []FileChange) {
+	for _, c := range changes {
+		fmt.Fprintf(b, "%s: %s %s\n", c.State, c.Action, c.Path)
+	}
 }
 
 func writeRecord(b *strings.Builder, r Record) {

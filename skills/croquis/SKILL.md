@@ -14,17 +14,18 @@ croquis start --title "Reject empty input" --issue URL   # new review
 croquis list --issue 53                                  # find an existing one
 croquis query REVIEW_ID                                  # read everything recorded
 croquis query REVIEW_ID --type finding --source parser   # search
-croquis query REVIEW_ID --related 4                      # everything linked to record 4
-croquis query REVIEW_ID --since 7                        # records added after record 7
-croquis inspect REVIEW_ID 4                              # one record
+croquis query REVIEW_ID --related RECORD_ID              # everything linked to a record
+croquis query REVIEW_ID --since RECORD_ID                # records added after a record
+croquis inspect REVIEW_ID RECORD_ID                      # one record
 
 croquis record REVIEW_ID activity "Checked boundary values. Other inputs unchecked" --source src/parser.rs
 croquis record REVIEW_ID finding "Empty input is not handled" --basis "Empty input panics" --source src/parser.rs
-croquis record REVIEW_ID response "Reject empty input" --finding 4
-croquis record REVIEW_ID assessment "Fix confirmed" --target 5 --evidence 6
+croquis record REVIEW_ID response "Reject empty input" --finding FINDING_ID
+croquis record REVIEW_ID assessment "Fix confirmed" --target RESPONSE_ID --evidence EVIDENCE_ID
 ```
 
 - Run `croquis record --help` for record types and the options each type accepts. Add `--format json` to any command, including help, for machine-readable output.
-- Check IDs with `query` before you reference them. croquis does not verify that a referenced record exists.
+- `start` and `record` return the ID to use in later commands. Check IDs with `query` before you reference them. croquis does not verify that a referenced record exists.
 - To refer to an item in another document, such as a finding in a review report, put its location and ID in one source: `--source reports/r1.json#F1`. Keep the original document.
+- Do not record credentials, including passwords or signatures in URLs. Values are stored in the shared log and returned unchanged.
 - `--source` in `query` matches partially, so `r1.json#F1` also matches `r1.json#F10`.

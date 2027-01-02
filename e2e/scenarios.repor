@@ -186,6 +186,11 @@ case "S09" {
   assert {
     exit 0
   }
+  $ . ./env.sh; croquis record "$R" finding "別の欠落" --evidence 1 --basis "追加の根拠" --actor a > /dev/null && croquis inspect "$R" 6 --format json | jq -c .result.evidence_ids
+  assert {
+    exit 0
+    stdout text equals "[1,5]\n"
+  }
 }
 
 document case {

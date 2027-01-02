@@ -38,14 +38,15 @@ type Mutation struct {
 
 func (m Mutation) isDryRun() bool { return m.DryRun }
 
-func (m Mutation) apply(action, path string, write func() error) ([]FileChange, error) {
+func (m Mutation) apply(action, path string, write func() (changed bool, err error)) ([]FileChange, error) {
 	if m.DryRun {
 		return []FileChange{{Action: action, Path: path, State: "planned"}}, nil
 	}
-	if err := write(); err != nil {
+	changed, err := write()
+	if !changed {
 		return nil, err
 	}
-	return []FileChange{{Action: action, Path: path, State: "completed"}}, nil
+	return []FileChange{{Action: action, Path: path, State: "completed"}}, err
 }
 
 type StartCmd struct {
@@ -66,7 +67,7 @@ func (c StartCmd) execute(s Store) (Outcome, error) {
 		Type: "header", SchemaVersion: schemaVersion, ID: uuid.NewV7(),
 		Title: c.Title, Issue: c.Issue, PR: c.PR, CreatedAt: now(),
 	}
-	changes, err := c.apply("create", s.path(h.ID), func() error { return s.create(h) })
+	changes, err := c.apply("create", s.path(h.ID), func() (bool, error) { return s.create(h) })
 	return Outcome{StartResult{h.ID}, changes}, err
 }
 
@@ -155,7 +156,7 @@ func (c RecordCmd) execute(s Store) (Outcome, error) {
 		added = []Record{evidence, record}
 		result = RecordResult{ID: record.ID, Type: record.Type, CreatedEvidenceIDs: []int{evidence.ID}}
 	}
-	changes, err := c.apply("modify", s.path(c.ReviewID), func() error { return s.append(c.ReviewID, added) })
+	changes, err := c.apply("modify", s.path(c.ReviewID), func() (bool, error) { return s.append(c.ReviewID, added) })
 	return Outcome{result, changes}, err
 }
 
