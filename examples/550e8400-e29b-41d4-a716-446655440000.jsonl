@@ -1,0 +1,8 @@
+{"type":"header","schema_version":1,"id":"550e8400-e29b-41d4-a716-446655440000","title":"空入力のエラー処理","issue":"https://github.com/example/project/issues/53","created_at":"2027-01-01T00:00:00Z"}
+{"id":1,"type":"context","actor":"implementer","timestamp":"2027-01-01T00:01:00Z","text":"空入力は明示的なエラーとする"}
+{"id":2,"type":"activity","actor":"reviewer-a","timestamp":"2027-01-01T00:02:00Z","text":"境界値の調査を実施。空入力以外は未確認","sources":["src/parser.rs"],"skills":["boundary-value-analysis"]}
+{"id":3,"type":"evidence","actor":"reviewer-a","timestamp":"2027-01-01T00:03:00Z","text":"空入力でpanicを観測","sources":["results/empty.json"],"tools":["reportage"]}
+{"id":4,"type":"finding","actor":"reviewer-a","timestamp":"2027-01-01T00:04:00Z","text":"空入力のエラー処理が欠落","sources":["src/parser.rs"],"evidence_ids":[3]}
+{"id":5,"type":"response","actor":"implementer","timestamp":"2027-01-01T00:05:00Z","text":"空入力を拒否する処理を追加","finding_id":4,"sources":["src/parser.rs"]}
+{"id":6,"type":"evidence","actor":"reviewer-b","timestamp":"2027-01-01T00:06:00Z","text":"再検査で期待したエラーを確認","tools":["reportage"]}
+{"id":7,"type":"assessment","actor":"reviewer-b","timestamp":"2027-01-01T00:07:00Z","text":"修正を確認","target_id":5,"evidence_ids":[6]}
