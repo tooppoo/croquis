@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"reflect"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -32,6 +33,7 @@ func run(args []string, dir string, stdout, stderr io.Writer) int {
 		kong.Exit(func(int) { answered = true }),
 		kong.Help(printHelp),
 		kong.ValueFormatter(describeValueText),
+		kong.KindMapper(reflect.Int, kong.MapperFunc(decodeRecordID)),
 	)
 	ctx, err := parser.Parse(args)
 	if answered {

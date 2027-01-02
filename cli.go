@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -15,9 +16,9 @@ type CLI struct {
 	Format  string           `help:"Output format." enum:"text,json" default:"text"`
 	Version kong.VersionFlag `help:"Print the version."`
 
-	Start   StartCmd   `cmd:"" help:"Create a review log and return its review ID."`
+	Start   StartCmd   `cmd:"" help:"Create a review log and return its review ID. Text output writes only the ID to stdout."`
 	List    ListCmd    `cmd:"" help:"Find reviews by header. Filters are combined with AND."`
-	Record  RecordCmd  `cmd:"" help:"Append one knowledge record to a review. Put -- before the arguments if TEXT starts with a dash."`
+	Record  RecordCmd  `cmd:"" help:"Append one knowledge record to a review and return its record ID. Text output writes only the ID to stdout. Put -- before the arguments if TEXT starts with a dash."`
 	Query   QueryCmd   `cmd:"" help:"Return the records of a review in ID order. Filters are combined with AND."`
 	Inspect InspectCmd `cmd:"" help:"Return one record."`
 }
@@ -122,6 +123,19 @@ func (c RecordCmd) AfterApply(ctx *kong.Context) error {
 			return fmt.Errorf("--%s is required for %s", flag.Name, c.Type)
 		}
 	}
+	return nil
+}
+
+func decodeRecordID(ctx *kong.DecodeContext, target reflect.Value) error {
+	var text string
+	if err := ctx.Scan.PopValueInto("record ID", &text); err != nil {
+		return err
+	}
+	id, err := strconv.Atoi(strings.TrimPrefix(text, "#"))
+	if err != nil {
+		return fmt.Errorf("expected a record ID such as 36, but got %q", text)
+	}
+	target.SetInt(int64(id))
 	return nil
 }
 
