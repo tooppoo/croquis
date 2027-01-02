@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 	"uuid"
@@ -30,37 +29,28 @@ const (
 
 var recordTypes = []RecordType{Context, Activity, Evidence, Finding, Response, Assessment}
 
-type Reference string
-
-var urlCredentials = regexp.MustCompile(`(://)[^/?#\s]*@`)
-
-func (r *Reference) UnmarshalText(text []byte) error {
-	*r = Reference(urlCredentials.ReplaceAll(text, []byte("$1")))
-	return nil
-}
-
 type Header struct {
 	Type          string    `json:"type"`
 	SchemaVersion int       `json:"schema_version"`
 	ID            uuid.UUID `json:"id"`
 	Title         string    `json:"title"`
-	Issue         Reference `json:"issue,omitempty"`
-	PR            Reference `json:"pr,omitempty"`
+	Issue         string    `json:"issue,omitempty"`
+	PR            string    `json:"pr,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 }
 
 type Record struct {
-	ID          int         `json:"id"`
-	Type        RecordType  `json:"type"`
-	Actor       string      `json:"actor"`
-	Timestamp   time.Time   `json:"timestamp"`
-	Text        string      `json:"text"`
-	Sources     []Reference `json:"sources,omitempty"`
-	Skills      []string    `json:"skills,omitempty"`
-	Tools       []string    `json:"tools,omitempty"`
-	EvidenceIDs []int       `json:"evidence_ids,omitempty"`
-	FindingID   int         `json:"finding_id,omitempty"`
-	TargetID    int         `json:"target_id,omitempty"`
+	ID          int        `json:"id"`
+	Type        RecordType `json:"type"`
+	Actor       string     `json:"actor"`
+	Timestamp   time.Time  `json:"timestamp"`
+	Text        string     `json:"text"`
+	Sources     []string   `json:"sources,omitempty"`
+	Skills      []string   `json:"skills,omitempty"`
+	Tools       []string   `json:"tools,omitempty"`
+	EvidenceIDs []int      `json:"evidence_ids,omitempty"`
+	FindingID   int        `json:"finding_id,omitempty"`
+	TargetID    int        `json:"target_id,omitempty"`
 }
 
 func (r Record) references() []int {
