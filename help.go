@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -86,18 +87,21 @@ func describeValue(v *kong.Value, name string) ParameterHelp {
 		t = t.Elem()
 	}
 	help.Type = shape(t)
-	for _, choice := range v.EnumSlice() {
-		if choice != "" {
-			help.Choices = append(help.Choices, choice)
-		}
-	}
+	help.Choices = choices(v)
 	return help
+}
+
+func choices(v *kong.Value) []string {
+	return slices.DeleteFunc(v.EnumSlice(), func(choice string) bool { return choice == "" })
 }
 
 func describeValueText(v *kong.Value) string {
 	text := kong.DefaultHelpValueFormatter(v)
 	if v.Flag == nil {
 		return text
+	}
+	if accepted := choices(v); len(accepted) > 0 {
+		text += fmt.Sprintf(" One of: %s.", strings.Join(accepted, ", "))
 	}
 	if types := typesIn(v.Flag, "applies_to"); types != nil {
 		text += fmt.Sprintf(" Applies to: %s.", strings.Join(types, ", "))

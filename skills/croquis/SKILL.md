@@ -18,6 +18,10 @@ croquis query REVIEW_ID --related RECORD_ID              # everything linked to 
 croquis query REVIEW_ID --since RECORD_ID                # records added after a record
 croquis inspect REVIEW_ID RECORD_ID                      # one record
 
+review=$(croquis start --title "Reject empty input")     # stdout is only the ID
+evidence=$(croquis record "$review" evidence "Empty input panics")
+croquis record "$review" finding "Empty input is not handled" --evidence "$evidence"
+
 croquis record REVIEW_ID activity "Checked boundary values. Other inputs unchecked" --source src/parser.rs
 croquis record REVIEW_ID finding "Empty input is not handled" --basis "Empty input panics" --source src/parser.rs
 croquis record REVIEW_ID response "Reject empty input" --finding FINDING_ID

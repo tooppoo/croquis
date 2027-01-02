@@ -102,15 +102,15 @@ func (r Report) exitCode() int {
 }
 
 func (r Report) render(format string, stdout, stderr io.Writer) error {
-	w := stdout
-	if r.Failure != nil {
-		w = stderr
-	}
 	if format == "json" {
-		return encodeJSON(w, r.envelope())
+		if r.Failure != nil {
+			return encodeJSON(stderr, r.envelope())
+		}
+		return encodeJSON(stdout, r.envelope())
 	}
-	_, err := io.WriteString(w, r.text())
-	return err
+	_, noticeErr := io.WriteString(stderr, r.noticeText())
+	_, resultErr := io.WriteString(stdout, r.resultText())
+	return errors.Join(noticeErr, resultErr)
 }
 
 func (r Report) envelope() Envelope {
@@ -135,27 +135,16 @@ func (r Report) envelope() Envelope {
 	return e
 }
 
-func (r Report) text() string {
-	var b strings.Builder
-	if f := r.Failure; f != nil {
-		fmt.Fprintf(&b, "error[%s]: %s\n", f.Code, f.Message)
-		if f.Path != "" {
-			fmt.Fprintf(&b, "  file: %s\n", f.Path)
-		}
-		if f.Recovery != "" {
-			fmt.Fprintf(&b, "  recovery: %s\n", f.Recovery)
-		}
-		writeFileChanges(&b, r.Outcome.FileChanges)
-		return b.String()
+func (r Report) resultText() string {
+	if r.Failure != nil {
+		return ""
 	}
+	var b strings.Builder
 	switch result := r.Outcome.Result.(type) {
 	case StartResult:
-		fmt.Fprintf(&b, "review %s\n", result.ID)
+		fmt.Fprintln(&b, result.ID)
 	case RecordResult:
-		fmt.Fprintf(&b, "%s #%d\n", result.Type, result.ID)
-		for _, id := range result.CreatedEvidenceIDs {
-			fmt.Fprintf(&b, "%s #%d\n", Evidence, id)
-		}
+		fmt.Fprintln(&b, result.ID)
 	case []Header:
 		for _, h := range result {
 			fmt.Fprintf(&b, "%s  %s\n", h.ID, h.Title)
@@ -169,14 +158,28 @@ func (r Report) text() string {
 	case Record:
 		writeRecord(&b, result)
 	}
-	writeFileChanges(&b, r.Outcome.FileChanges)
 	return b.String()
 }
 
-func writeFileChanges(b *strings.Builder, changes []FileChange) {
-	for _, c := range changes {
-		fmt.Fprintf(b, "%s: %s %s\n", c.State, c.Action, c.Path)
+func (r Report) noticeText() string {
+	var b strings.Builder
+	if f := r.Failure; f != nil {
+		fmt.Fprintf(&b, "error[%s]: %s\n", f.Code, f.Message)
+		if f.Path != "" {
+			fmt.Fprintf(&b, "  file: %s\n", f.Path)
+		}
+		if f.Recovery != "" {
+			fmt.Fprintf(&b, "  recovery: %s\n", f.Recovery)
+		}
+	} else if result, ok := r.Outcome.Result.(RecordResult); ok {
+		for _, id := range result.CreatedEvidenceIDs {
+			fmt.Fprintf(&b, "evidence: #%d\n", id)
+		}
 	}
+	for _, c := range r.Outcome.FileChanges {
+		fmt.Fprintf(&b, "%s: %s %s\n", c.State, c.Action, c.Path)
+	}
+	return b.String()
 }
 
 func writeRecord(b *strings.Builder, r Record) {
