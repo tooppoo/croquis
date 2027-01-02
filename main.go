@@ -27,7 +27,7 @@ func run(args []string, dir string, stdout, stderr io.Writer) int {
 	parser := kong.Must(&cli,
 		kong.Name("croquis"),
 		kong.Description(description),
-		kong.Vars{"version": version(), "record_types": joinTypes()},
+		kong.Vars{"version": version(), "record_types": joinTypes(recordTypes, ",")},
 		kong.Writers(stdout, stderr),
 		kong.Exit(func(int) { answered = true }),
 		kong.Help(printHelp),
@@ -94,12 +94,12 @@ func requestedFormat(args []string) string {
 	return "text"
 }
 
-func joinTypes() string {
-	names := make([]string, len(recordTypes))
-	for i, t := range recordTypes {
+func joinTypes(types []RecordType, separator string) string {
+	names := make([]string, len(types))
+	for i, t := range types {
 		names[i] = string(t)
 	}
-	return strings.Join(names, ",")
+	return strings.Join(names, separator)
 }
 
 func version() string {

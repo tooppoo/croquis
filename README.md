@@ -22,8 +22,7 @@ Help is the command reference. Add `--format json` to get it in machine-readable
 
 ## Constraints
 
-- Commands on the same review must run one at a time. Concurrent writes are not coordinated.
-- ID references are not checked against existing records.
+Commands on the same review must run one at a time. Concurrent writes are not coordinated.
 
 ## Verify
 

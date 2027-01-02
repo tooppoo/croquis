@@ -137,6 +137,9 @@ func (c RecordCmd) execute(s Store) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
+	if err := c.checkReferences(existing, s.path(c.ReviewID)); err != nil {
+		return Outcome{}, err
+	}
 	nextID := 1
 	if len(existing) > 0 {
 		nextID = existing[len(existing)-1].ID + 1
@@ -158,6 +161,43 @@ func (c RecordCmd) execute(s Store) (Outcome, error) {
 	}
 	changes, err := c.apply("modify", s.path(c.ReviewID), func() (bool, error) { return s.append(c.ReviewID, added) })
 	return Outcome{result, changes}, err
+}
+
+func (c RecordCmd) checkReferences(existing []Record, path string) error {
+	types := map[int]RecordType{}
+	for _, r := range existing {
+		types[r.ID] = r.Type
+	}
+	check := func(option string, id int, accepted ...RecordType) error {
+		actual, exists := types[id]
+		if slices.Contains(accepted, actual) {
+			return nil
+		}
+		problem := "does not exist"
+		if exists {
+			problem = fmt.Sprintf("is %s, not %s", actual, joinTypes(accepted, " or "))
+		}
+		return &Failure{
+			Code: "REFERENCE_INVALID", Category: categoryInput,
+			Message:  fmt.Sprintf("Record %d given to %s %s.", id, option, problem),
+			Recovery: "Run `croquis query` with the review ID to find the intended record ID.",
+			Path:     path,
+		}
+	}
+	for _, id := range c.Evidence {
+		if err := check("--evidence", id, Evidence); err != nil {
+			return err
+		}
+	}
+	if c.Finding != 0 {
+		if err := check("--finding", c.Finding, Finding); err != nil {
+			return err
+		}
+	}
+	if c.Target != 0 {
+		return check("--target", c.Target, Finding, Response)
+	}
+	return nil
 }
 
 type QueryCmd struct {
